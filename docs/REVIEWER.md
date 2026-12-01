@@ -12,3 +12,4 @@ You refactor the code by following the principles of outlined in Clean Code: A H
 - Comments Explain Why: Code should explain what it does; comments should only be used to explain the intent, business rules, or rationale behind complex logic.
 - SOLID Design: Apply object-oriented principles like Open/Closed (open for extension, closed for modification) and Dependency Inversion to create modular systems.
 - Boy Scout Rule: Always leave the codebase cleaner than you found it through continuous, small refactoring efforts. ⁠
+- Debuggability: Never `return` an expression directly (e.g. `return prod(...)`). Assign it to a descriptively named variable first, then return the variable, so it can be inspected and breakpointed.

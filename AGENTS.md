@@ -5,8 +5,12 @@ Python 3.12, managed with uv. Run code with `uv run`, add libraries with `uv add
 ## Layout
 
 - `dayNN/puzzle.md`, `dayNN/input.txt`, `dayNN/example.txt`: pasted by me, gitignored. Never commit them, never copy puzzle text or input into other files.
-- `dayNN/solve.py`: defines `part1(text)` and `part2(text)`, reads `input.txt` when run directly.
+- `dayNN/solve.py`: defines `part1` and `part2`, reads `input.txt` when run directly. Parts may take parsed input (e.g. day 1 passes a `Counter`) so the text is parsed once.
 - `dayNN/test_solve.py`: pytest tests built from the examples.
+
+## Code style
+
+- **Never return an expression directly.** Don't write `return prod(...)`, `return sorted(...)`, `return a + b`, etc. Assign the result to a descriptively named variable on its own line, then `return` that variable. It gives a line to set a breakpoint on and a value to inspect. The only exception is returning a bare name or literal.
 
 ## Workflow per day
 
