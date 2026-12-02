@@ -25,9 +25,21 @@ Until a stage's text and input exist, implement only what the current stage cove
 
 ## How to solve a puzzle
 
+Have @docs/SOFTWARE_ENGINEER.md write the solutions (`solve.py` and `test_solve.py`) by following the steps below.
+
 1. **Rules first.** Before writing code, restate the rules as a short numbered list and name anything ambiguous (indexing, inclusive ranges, 4 vs 8 neighbours, when to stop). Use the examples to settle each ambiguity.
 2. **Examples become tests.** Turn every example, including intermediate values the text shows, into a test in `test_solve.py`. Run `uv run pytest dayNN` and pass all of them before running on the real input.
 3. **Check the scale.** Before Part 2, measure the input and estimate whether brute force can finish. If it can't, look for patterns in my actual input (cycles, repeats, symmetry, special values) and confirm them with a quick script before relying on them.
 4. **Answer, then stop.** Print the answer and the runtime. Don't submit anything; I'll do that.
 5. **If I say the answer is wrong** (with too high or too low), don't tweak the same code. Recheck the rules against the text, then try a different approach, and use the hint to sanity-check the new answer.
 6. **Refactor.** After a part passes its tests and (when its input is present) produces an answer, have @docs/REVIEWER.md refactor the code, then rerun the tests.
+
+## Approach hints from me
+
+When I suggest a library or technique ("try using the collections library", "we should try a graph-based solution", "use z3", "try dynamic programming"), treat it as a direction for the solution, not a passing remark.
+
+- **Use it.** Build the solution around the suggestion, even if you'd have picked something else. If it's a library, use its idiomatic tools (e.g. `collections.Counter`, `deque`, `defaultdict`). If it's a technique, model the problem that way (e.g. nodes and edges for a graph, with `networkx` where it fits).
+- **Check feasibility first.** If the hint clearly can't work for this puzzle (wrong problem shape, too slow at the input's scale), say so briefly with the reason, then propose the closest alternative. Don't silently ignore it.
+- **Applies to the current stage only.** A hint given for Part 1 doesn't bind Part 2 unless I say so; re-evaluate against the Part 2 text.
+- **Mention it.** In the rules-first restatement and in the final summary, note which hint you applied and how.
+- **Tests still come first.** The hinted approach must pass the example tests before running on `input.txt`. If a hint arrives after a working solution exists, keep the old tests and rework the implementation to match.
