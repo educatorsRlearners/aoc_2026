@@ -15,61 +15,128 @@ For `rgbrgbrgbr`, the instructions `rgb` work, so the cost is 3. For `??b?????`,
 
 ## Turn it into a precise question
 
-Start with a barcode that isn't damaged. Say you give the printer the instructions `rvb`. It prints them over and over:
+"What's the fewest instructions?" is hard to answer by staring at a barcode. Let's turn it into a question you can check mechanically. This takes four small steps.
+
+### 1. See what the printer does
+
+Say you give the printer the three instructions `rvb`. It prints a copy of them, then another copy, and so on, cutting off the end once the barcode is long enough. For a barcode 8 colors long:
 
 ```
-position:  0  1  2  3  4  5  6  7
-color:     r  v  b  r  v  b  r  v
+copy 1:   r v b
+copy 2:   r v b
+copy 3:   r v         <- cut off after 8 colors
 ```
 
-Let's name two things:
+Read it left to right, top to bottom, and the barcode is `rvbrvbrv`.
 
-- **`instruction_count`** is how many instructions you give the printer. Here you gave `rvb`, so `instruction_count = 3`. The cost of a barcode is the smallest `instruction_count` that works.
-- **`i`** is a position in the barcode, counting from 0. In the barcode above, `i = 0` is the first `r` and `i = 4` is the second `v`.
+### 2. Look down the columns
 
-The printer picks the instruction for position `i` using the remainder of `i` divided by `instruction_count`, which Python writes as `i % instruction_count`. With `instruction_count = 3`:
-
-- `i = 0` gives `0 % 3 = 0`, so instruction number 0 (`r`).
-- `i = 4` gives `4 % 3 = 1`, so instruction number 1 (`v`).
-- `i = 6` gives `6 % 3 = 0`, so we are back to instruction number 0 (`r`).
-
-Look at which positions are `r`: 0, 3 and 6. They are 3 apart, because the printer returns to the first instruction every 3 positions. Likewise positions 1, 4 and 7 are always `v`, and positions 2 and 5 are always `b`.
-
-So here is the rule that drives everything:
-
-> Positions that share an instruction must have the same color. With `instruction_count` instructions, positions `i` and `i + instruction_count` share one.
-
-Now flip the problem around. You have a damaged barcode, and you want to know whether `instruction_count` instructions could have printed it. **Check each instruction in turn: do the positions it prints disagree?** An illegible `?` never disagrees with anything. Only two *different* readable colors on the same instruction are a problem.
-
-Let's test the barcode `??bg?v??`:
+Number the instructions from 0, the way Python numbers everything, and label each column with the instruction that prints it:
 
 ```
-position:  0  1  2  3  4  5  6  7
-color:     ?  ?  b  g  ?  v  ?  ?
+          instruction 0   instruction 1   instruction 2
+copy 1:        r               v               b
+copy 2:        r               v               b
+copy 3:        r               v
 ```
 
-**Can 3 instructions work?** Positions 3 apart share an instruction, so:
+Every column holds a single color. That's the whole trick, and it's worth saying plainly:
 
-- instruction 0 prints positions 0, 3, 6, which are `?`, `g`, `?`. One readable color, so this is fine.
-- instruction 1 prints positions 1, 4, 7, which are `?`, `?`, `?`. No readable colors, so this is fine.
-- instruction 2 prints positions 2, 5, which are `b`, `v`. Two different colors, so this **fails**.
+> **Every color in a column was printed by the same instruction, so every color in a column must be the same.**
 
-One instruction can't be both `b` and `v`, so 3 instructions are not enough.
+The number of columns is the number of instructions. From here on I'll call that number `instruction_count`. In this example `instruction_count = 3`, and the cost of a barcode is the smallest `instruction_count` that works.
 
-**Can 4 instructions work?** Now positions 4 apart share an instruction:
+### 3. Run it backwards
 
-- instruction 0 prints positions 0, 4: `?`, `?`. Fine.
-- instruction 1 prints positions 1, 5: `?`, `v`. Fine.
-- instruction 2 prints positions 2, 6: `b`, `?`. Fine.
-- instruction 3 prints positions 3, 7: `g`, `?`. Fine.
+The puzzle gives us the barcode and asks for the instructions, so we work in reverse. Take the damaged barcode `??bg?v??` and ask: could **3** instructions have printed it?
 
-No instruction is asked to print two different colors, so 4 works. Each instruction is whatever its positions need: anything, `v`, `b`, `g`. For example `rvbg`, which prints `rvbgrvbg` and matches every readable color of the damaged barcode.
+Chop the barcode into rows of 3, exactly the way the printer would have laid it out, and look at each column:
 
-The question is now: **what is the smallest `instruction_count` where no instruction has to print two different readable colors?**
+```
+          instruction 0   instruction 1   instruction 2
+copy 1:        ?               ?               b
+copy 2:        g               ?               v
+copy 3:        ?               ?
+```
+
+- **Instruction 0** column: `?`, `g`, `?`. The `?`s can be anything, so instruction 0 just needs to be `g`. Fine.
+- **Instruction 1** column: `?`, `?`, `?`. Nothing readable, so any color works. Fine.
+- **Instruction 2** column: `b`, `v`. One instruction can't print both `b` and `v`. **This fails.**
+
+So 3 instructions are not enough. One broken column is all it takes.
+
+Now try **4**:
+
+```
+          instruction 0   instruction 1   instruction 2   instruction 3
+copy 1:        ?               ?               b               g
+copy 2:        ?               v               ?               ?
+```
+
+- Instruction 0: only `?`, so any color. Instruction 1: `v`. Instruction 2: `b`. Instruction 3: `g`.
+
+No column has two different colors, so 4 works. Filling in the free choice with `r` gives the instructions `rvbg`, which print `rvbgrvbg`, a match for every readable color. The puzzle says the answer for this barcode is 4, so we have the right idea.
+
+A `?` never causes a conflict, because we're free to print it as anything. Only two *different* readable colors in one column do.
+
+### 4. Say it precisely
+
+Now we can state the problem without any story:
+
+> Chop the barcode into rows of `instruction_count` colors. Find the smallest `instruction_count` where no column contains two different readable colors.
+
+### How this maps to code
+
+The code needs to grab one column at a time. Here is how it does that, one idea at a time.
+
+**Idea 1: every position has a number.** Here is `??bg?v??` with its positions counted from 0:
+
+```
+position:   0  1  2  3  4  5  6  7
+color:      ?  ?  b  g  ?  v  ?  ?
+```
+
+**Idea 2: each instruction prints every 3rd position.** We are testing 3 instructions, so the printer comes back to the same instruction every 3 positions. Each instruction starts at its own number, then jumps forward by 3:
+
+| Instruction | Starts at | Then jumps by 3 | Colors it must print |
+|:---:|:---:|:---:|:---:|
+| 0 | position 0 | 0, 3, 6 | `?` `g` `?` |
+| 1 | position 1 | 1, 4, 7 | `?` `?` `?` |
+| 2 | position 2 | 2, 5 | `b` `v` |
+
+Each row of that table is one column from the earlier pictures.
+
+**Idea 3: Python can "start here, then jump by this much".** That is what a slice does. `barcode[start::jump]` begins at `start` and moves forward by `jump` each time:
+
+```python
+>>> barcode = "??bg?v??"
+>>> barcode[0::3]
+'?g?'
+>>> barcode[1::3]
+'???'
+>>> barcode[2::3]
+'bv'
+```
+
+These are the same three rows as the table.
+
+**Idea 4: plug in the real names.** The jump is the number of instructions, `instruction_count`. The start is which instruction we are looking at, `instruction_number`. So one column is:
+
+```python
+barcode[instruction_number::instruction_count]
+```
+
+**Idea 5: the check.** The code does this for every instruction number:
+
+1. Take its column, such as `'bv'`.
+2. Remove the `?`s, because they can be any color. `'bv'` stays `'bv'`, and `'?g?'` becomes `'g'`.
+3. If two different colors are left, as in `'bv'`, that instruction can't print them both. This number of instructions does not work.
+
+If no column has two different colors, the number of instructions works.
 
 ## Step 1: Check one instruction count
 
-In Python, `barcode[n::k]` gives every `k`-th character starting at position `n`. That is exactly the positions printed by instruction number `n` when `k` is the instruction count.
+Now we can write the check. For each instruction, we slice out its column and see whether it holds two different readable colors.
 
 ```python
 ILLEGIBLE = "?"

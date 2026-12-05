@@ -1,7 +1,10 @@
 """Day 4: Perilous Pier.
 
-Part 1: for each damaged barcode, find the fewest printer instructions that
-reproduce every readable color when repeated; sum them.
+The printer repeats its list of instructions (one color each) until the barcode
+is long enough. A '?' is illegible, so it may be printed as any color.
+
+Part 1: for each damaged barcode, find the fewest instructions that reproduce
+every readable color; sum them.
 Part 2: the lines are really one giant barcode; find its fewest instructions.
 """
 
@@ -14,7 +17,7 @@ INPUT_PATH = Path(__file__).with_name("input.txt")
 
 
 def parse_barcodes(text: str) -> list[str]:
-    """One barcode per non-blank line."""
+    """Split the puzzle text into barcodes, one per non-blank line."""
     barcodes = [line.strip() for line in text.splitlines() if line.strip()]
     return barcodes
 
@@ -22,9 +25,15 @@ def parse_barcodes(text: str) -> list[str]:
 def can_print(barcode: str, instruction_count: int) -> bool:
     """True if `instruction_count` instructions can print every readable color.
 
-    The printer repeats the list, so instruction number i % instruction_count
-    prints position i. Positions that share an instruction must therefore agree
-    on their readable colors; an illegible '?' can be printed as anything.
+    The printer repeats its instructions, so instruction number n prints
+    positions n, n + instruction_count, n + 2 * instruction_count, and so on.
+    That is the slice `barcode[n::instruction_count]`. One instruction prints
+    one color, so each slice may hold at most one distinct readable color.
+
+    >>> can_print("r?g?", 2)  # instruction 0 would have to print 'r' and 'g'
+    False
+    >>> can_print("r?g?", 3)
+    True
     """
     for instruction_number in range(instruction_count):
         printed_positions = barcode[instruction_number::instruction_count]
@@ -35,20 +44,31 @@ def can_print(barcode: str, instruction_count: int) -> bool:
 
 
 def fewest_instructions(barcode: str) -> int:
-    """Smallest instruction count that works; one per position always does."""
+    """Smallest number of instructions that can print the barcode.
+
+    Tries 1, 2, 3, ... and stops at the first count that works. The search
+    always ends by `len(barcode)`: with one instruction per position, no
+    instruction prints more than one color, so nothing can conflict.
+
+    >>> fewest_instructions("r?g?")
+    3
+    """
     candidate_counts = range(1, len(barcode) + 1)
     fewest = next(count for count in candidate_counts if can_print(barcode, count))
     return fewest
 
 
 def part1(barcodes: list[str]) -> int:
-    """Total instructions needed to reprint every barcode."""
+    """Total instructions needed to reprint every barcode, each on its own."""
     total = sum(fewest_instructions(barcode) for barcode in barcodes)
     return total
 
 
 def part2(barcodes: list[str]) -> int:
-    """Fewest instructions for the single barcode the lines add up to."""
+    """Fewest instructions for the one giant barcode the lines make up.
+
+    The newlines were a mistake, so join the lines and solve it as one barcode.
+    """
     giant_barcode = "".join(barcodes)
     instruction_count = fewest_instructions(giant_barcode)
     return instruction_count
@@ -56,9 +76,6 @@ def part2(barcodes: list[str]) -> int:
 
 def main() -> None:
     text = INPUT_PATH.read_text()
-    if not text.strip():
-        print(f"No input found in {INPUT_PATH}; add puzzle input before running.")
-        return
 
     barcodes = parse_barcodes(text)
     print(f"Part 1: {part1(barcodes)}")
