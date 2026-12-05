@@ -6,8 +6,6 @@ Part 2: count squares at any rotation whose four corners are all trees.
 
 from __future__ import annotations
 
-import time
-from collections.abc import Callable
 from itertools import combinations
 from pathlib import Path
 
@@ -121,15 +119,6 @@ def part2(grid: np.ndarray) -> int:
     return square_count
 
 
-def run_timed(solve_part: Callable[[np.ndarray], int], grid: np.ndarray) -> tuple[int, float]:
-    """Run one part, returning its answer and its runtime in seconds."""
-    started = time.perf_counter()
-    answer = solve_part(grid)
-    elapsed_seconds = time.perf_counter() - started
-    result = (answer, elapsed_seconds)
-    return result
-
-
 def main() -> None:
     text = INPUT_PATH.read_text()
     if not text.strip():
@@ -137,11 +126,8 @@ def main() -> None:
         return
 
     grid = parse_grid(text)
-    answer1, part1_seconds = run_timed(part1, grid)
-    answer2, part2_seconds = run_timed(part2, grid)
-
-    print(f"Part 1: {answer1}  ({part1_seconds:.3f}s)")
-    print(f"Part 2: {answer2}  ({part2_seconds:.3f}s)")
+    print(f"Part 1: {part1(grid)}")
+    print(f"Part 2: {part2(grid)}")
 
 
 if __name__ == "__main__":
