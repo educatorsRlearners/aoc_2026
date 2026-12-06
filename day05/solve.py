@@ -37,15 +37,12 @@ INPUT_PATH = Path(__file__).with_name("input.txt")
 # A button is the function that maps the displayed value to the value after one press.
 Button = Callable[[int], int]
 
-# Puzzle-input syntax: each `[...]` is one button token; `body` is inside the brackets.
-BUTTON_PATTERN = re.compile(r"\[(?P<body>[^\]]*)\]")
+# Puzzle-input syntax: each `[...]` is one button token.
 BUTTON_TOKEN = re.compile(r"\[[^\]]+\]")
 
 
 def _append_digits(appended: int, value: int) -> int:
-    # A displayed 0 is replaced outright rather than prefixed ("0" + digits).
-    if value == 0:
-        return appended
+    # A displayed 0 is replaced outright, which int() does for us: "09" -> 9.
     combined = f"{value}{appended}"
     result = int(combined)
     return result
@@ -81,30 +78,27 @@ def _backspace(value: int) -> int:
     return result
 
 
-# Each rule maps a button body to a press function; the integers captured by the
+# Each rule maps a button token to a press function; the integers captured by the
 # pattern are bound, in order, as that function's leading arguments.
 BUTTON_RULES: list[tuple[re.Pattern[str], Callable[..., int]]] = [
-    (re.compile(r"oct"), _to_octal_digits),
-    (re.compile(r"bksp"), _backspace),
-    (re.compile(r"(\d+)->(\d+)"), _replace_digits),
-    (re.compile(r"\*(\d+)"), _multiply),
-    (re.compile(r"/(\d+)"), _divide),
-    (re.compile(r"(\d+)"), _append_digits),
+    (re.compile(r"\[oct\]"), _to_octal_digits),
+    (re.compile(r"\[bksp\]"), _backspace),
+    (re.compile(r"\[(\d+)->(\d+)\]"), _replace_digits),
+    (re.compile(r"\[\*(\d+)\]"), _multiply),
+    (re.compile(r"\[/(\d+)\]"), _divide),
+    (re.compile(r"\[(\d+)\]"), _append_digits),
 ]
 
 
 def parse_button(line: str) -> Button:
     """Parse one `[...]` line into the function that presses it."""
-    match = BUTTON_PATTERN.fullmatch(line.strip())
-    if match is None:
-        raise ValueError(f"unrecognized button line: {line!r}")
-    body = match.group("body").strip()
+    token = line.strip()
     for pattern, press in BUTTON_RULES:
-        body_match = pattern.fullmatch(body)
-        if body_match is not None:
-            button = partial(press, *map(int, body_match.groups()))
+        match = pattern.fullmatch(token)
+        if match is not None:
+            button = partial(press, *map(int, match.groups()))
             return button
-    raise ValueError(f"unrecognized button: {line!r}")
+    raise ValueError(f"unrecognized button line: {line!r}")
 
 
 def parse_input(text: str) -> list[Button]:
@@ -118,22 +112,19 @@ def parse_input(text: str) -> list[Button]:
     return buttons
 
 
-def _explore(buttons: list[Button], max_presses: int | None) -> set[int]:
-    """Every value reachable from START_VALUE, searching breadth-first.
+def _explore(buttons: list[Button], max_presses: int) -> set[int]:
+    """Every value reachable from START_VALUE in at most `max_presses` presses.
 
-    Each round presses every button on the values first reached in the previous
-    round, so a value is expanded once. Stops after `max_presses` rounds, or when
-    no new value appears if `max_presses` is None (finite only when the buttons
-    keep values on a bounded screen).
+    Breadth-first: each round presses every button on the values first reached in
+    the previous round, so a value is expanded once. Once nothing new appears the
+    frontier stays empty and the remaining rounds do no work.
     """
     reached = {START_VALUE}
     frontier = {START_VALUE}
-    presses_made = 0
-    while frontier and (max_presses is None or presses_made < max_presses):
+    for _round in range(max_presses):
         pressed = {button(value) for value in frontier for button in buttons}
         frontier = pressed - reached
         reached |= frontier
-        presses_made += 1
     return reached
 
 
@@ -173,7 +164,9 @@ def reachable_numbers_any_presses(buttons: list[Button], max_digits: int = MAX_D
     - 1), so unbounded-press reachability is a finite reachability query.
     """
     capped_buttons = [cap_button(button, max_digits) for button in buttons]
-    reachable = _explore(capped_buttons, max_presses=None)
+    # Every round that isn't the last reaches a new value, so one round per
+    # displayable value is enough for the search to run dry.
+    reachable = _explore(capped_buttons, max_presses=10**max_digits)
     return reachable
 
 

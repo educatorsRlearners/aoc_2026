@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
+import re
 from math import isqrt
 from pathlib import Path
 
 import networkx as nx
+import numpy as np
 
 INPUT_PATH = Path(__file__).with_name("input.txt")
 
-NEIGHBOUR_SEPARATOR = "-"
-NEIGHBOUR_LIST_SEPARATOR = ","
+LIGHT_ID = re.compile(r"\d+")
 
 Point = tuple[int, int]
 Transform = tuple[int, int, int, int]
@@ -18,8 +19,6 @@ Transform = tuple[int, int, int, int]
 TARGET_LIGHT_ID = 2026
 ANCHOR_LIGHT_IDS = (1, 2, 3)
 PART2_REAL_TARGETS = ((47, 30), (29, 59), (56, 35))
-
-ORTHOGONAL_STEPS = ((1, 0), (-1, 0), (0, 1), (0, -1))
 
 # The dihedral group D4: integer orthogonal matrices [[a, b], [c, d]], det +-1.
 D4_TRANSFORMS = (
@@ -35,30 +34,17 @@ D4_TRANSFORMS = (
 
 
 def parse_manual(text: str) -> nx.Graph:
-    """Build an undirected graph from the instruction manual."""
+    """Build an undirected graph from the instruction manual.
+
+    Each non-blank line is a light ID followed by the IDs it is wired to.
+    """
+    id_rows = [[int(light) for light in LIGHT_ID.findall(line)] for line in text.splitlines()]
+    rows = [row for row in id_rows if row]
+
     graph = nx.Graph()
-    for line in text.splitlines():
-        stripped = line.strip()
-        if not stripped:
-            continue
-        _add_manual_line(graph, stripped)
+    graph.add_nodes_from(light for light, *_ in rows)
+    graph.add_edges_from((light, neighbour) for light, *neighbours in rows for neighbour in neighbours)
     return graph
-
-
-def _add_manual_line(graph: nx.Graph, line: str) -> None:
-    left, separator, rest = line.partition(NEIGHBOUR_SEPARATOR)
-    if not separator:
-        raise ValueError(f"unrecognized manual line: {line!r}")
-
-    light = int(left.strip())
-    graph.add_node(light)
-
-    for token in rest.split(NEIGHBOUR_LIST_SEPARATOR):
-        token = token.strip()
-        if not token:
-            continue
-        neighbour = int(token)
-        graph.add_edge(light, neighbour)
 
 
 def middle_light(graph: nx.Graph) -> int:
@@ -99,11 +85,6 @@ def _translate(transform: Transform, offset: Point, point: Point) -> Point:
     return image
 
 
-def _manhattan(p: Point, q: Point) -> int:
-    distance = abs(p[0] - q[0]) + abs(p[1] - q[1])
-    return distance
-
-
 def reconstruct_lattice(graph: nx.Graph) -> dict[int, Point]:
     """Recover integer (x, y) coordinates for every light.
 
@@ -122,63 +103,60 @@ def reconstruct_lattice(graph: nx.Graph) -> dict[int, Point]:
     if len(corners) != 4:
         raise ValueError(f"expected 4 corner lights, got {len(corners)}")
 
-    corner_a = corners[0]
-    from_a = nx.single_source_shortest_path_length(graph, corner_a)
+    from_a = nx.single_source_shortest_path_length(graph, corners[0])
     corner_b = next(corner for corner in corners if from_a[corner] == side - 1)
     from_b = nx.single_source_shortest_path_length(graph, corner_b)
 
-    positions: dict[int, Point] = {}
-    for light in graph:
-        y = (from_a[light] + from_b[light] - (side - 1)) // 2
-        x = from_a[light] - y
-        positions[light] = (x, y)
+    positions = {light: _lattice_point(from_a[light], from_b[light], side) for light in graph}
     return positions
 
 
+def _lattice_point(from_a: int, from_b: int, side: int) -> Point:
+    y = (from_a + from_b - (side - 1)) // 2
+    point = (from_a - y, y)
+    return point
+
+
 def verify_lattice(graph: nx.Graph, positions: dict[int, Point]) -> None:
-    """Assert `positions` is an exact unit square-lattice embedding of `graph`."""
-    coordinates = list(positions.values())
-    if len(set(coordinates)) != len(coordinates):
-        raise ValueError("embedding is not injective")
+    """Raise unless `positions` is an exact unit square-lattice embedding of `graph`.
 
-    at: dict[Point, int] = {point: light for light, point in positions.items()}
-    for light, point in positions.items():
-        for dx, dy in ORTHOGONAL_STEPS:
-            neighbour_point = (point[0] + dx, point[1] + dy)
-            neighbour = at.get(neighbour_point)
-            if neighbour is not None and not graph.has_edge(light, neighbour):
-                raise ValueError("unit-adjacent lights lack a wire")
+    Distinct points filling a `side` x `side` box, with every wire joining
+    unit-distance points and as many wires as the full lattice has, leave no
+    unit-adjacent pair without a wire.
+    """
+    points = np.array([positions[light] for light in graph])
+    wired_pairs = np.array([(positions[u], positions[v]) for u, v in graph.edges])
+    side = isqrt(len(points))
 
-    for u, v in graph.edges():
-        if _manhattan(positions[u], positions[v]) != 1:
-            raise ValueError("wired lights are not unit distance apart")
+    wire_lengths = np.abs(wired_pairs[:, 0] - wired_pairs[:, 1]).sum(axis=1)
+    checks = {
+        "embedding is not injective": len(np.unique(points, axis=0)) == len(points),
+        "embedding leaves the square grid": points.min() >= 0 and points.max() < side,
+        "wired lights are not unit distance apart": bool((wire_lengths == 1).all()),
+        "unit-adjacent lights lack a wire": graph.number_of_edges() == 2 * side * (side - 1),
+    }
+    failures = [message for message, holds in checks.items() if not holds]
+    if failures:
+        raise ValueError(failures[0])
 
 
 def fit_isometry(source: list[Point], target: list[Point]) -> tuple[Transform, Point]:
     """Unique D4 + translation mapping source triangle onto target triangle."""
-    p1, p2, p3 = source
-    t1, t2, t3 = target
+    source_points, target_points = np.array(source), np.array(target)
+    source_legs = (source_points[1:] - source_points[0]).T  # columns: p2 - p1, p3 - p1
+    target_legs = (target_points[1:] - target_points[0]).T
 
-    s2 = (p2[0] - p1[0], p2[1] - p1[1])
-    s3 = (p3[0] - p1[0], p3[1] - p1[1])
-    v2 = (t2[0] - t1[0], t2[1] - t1[1])
-    v3 = (t3[0] - t1[0], t3[1] - t1[1])
-
-    matches: list[tuple[Transform, Point]] = []
-    for transform in D4_TRANSFORMS:
-        if _apply_transform(transform, s2) != v2:
-            continue
-        if _apply_transform(transform, s3) != v3:
-            continue
-        rotated_p1 = _apply_transform(transform, p1)
-        offset = (t1[0] - rotated_p1[0], t1[1] - rotated_p1[1])
-        matches.append((transform, offset))
-
+    transforms = np.array(D4_TRANSFORMS).reshape(-1, 2, 2)
+    maps_legs = (transforms @ source_legs == target_legs).all(axis=(1, 2))
+    matches = np.flatnonzero(maps_legs)
     if len(matches) != 1:
         raise ValueError(f"expected a unique orientation, got {len(matches)}")
 
-    transform, offset = matches[0]
-    answer = (transform, offset)
+    transform = transforms[matches[0]]
+    offset = target_points[0] - transform @ source_points[0]
+    a, b, c, d = map(int, transform.flat)
+    offset_x, offset_y = map(int, offset)
+    answer = ((a, b, c, d), (offset_x, offset_y))
     return answer
 
 
