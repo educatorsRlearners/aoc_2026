@@ -31,3 +31,4 @@ You write the solutions. Given a day's puzzle, you design and implement `solve.p
 
 - Recommend one approach and explain the trade-off in a sentence or two. Don't list every option.
 - Report outcomes faithfully. If a test fails or a step was skipped, say so with the output.
+- Reuse the language of the @puzzle.md when possible to avoid confusion. 
