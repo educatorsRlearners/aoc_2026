@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
-from typing import Callable
+from typing import Callable, cast
 
 import z3
 
@@ -20,6 +20,8 @@ BETWEEN = re.compile(r"(?P<name>[A-Z]+) is between (?P<first>[A-Z]+) and (?P<sec
 Point = tuple[Fraction, Fraction]
 Coordinates = tuple[z3.ArithRef, z3.ArithRef]
 CoordinatesOf = Callable[[str], Coordinates]
+# z3's stubs type `a == b` as `BoolRef | bool`, so equations are annotated the same way.
+Equation = z3.BoolRef | bool
 
 SHOVEL_NAME = "SHOVEL"
 BARREL_NAME = "X"
@@ -33,7 +35,7 @@ class Absolute:
     x: int
     y: int
 
-    def equations(self, coordinates_of: CoordinatesOf) -> list[z3.BoolRef]:
+    def equations(self, coordinates_of: CoordinatesOf) -> list[Equation]:
         x, y = coordinates_of(self.name)
         equations = [x == self.x, y == self.y]
         return equations
@@ -48,7 +50,7 @@ class Offset:
     dy: int
     origin: str
 
-    def equations(self, coordinates_of: CoordinatesOf) -> list[z3.BoolRef]:
+    def equations(self, coordinates_of: CoordinatesOf) -> list[Equation]:
         x, y = coordinates_of(self.name)
         origin_x, origin_y = coordinates_of(self.origin)
         equations = [x == origin_x + self.dx, y == origin_y + self.dy]
@@ -63,7 +65,7 @@ class Midpoint:
     first: str
     second: str
 
-    def equations(self, coordinates_of: CoordinatesOf) -> list[z3.BoolRef]:
+    def equations(self, coordinates_of: CoordinatesOf) -> list[Equation]:
         x, y = coordinates_of(self.name)
         first_x, first_y = coordinates_of(self.first)
         second_x, second_y = coordinates_of(self.second)
@@ -115,7 +117,7 @@ def locate(instructions: list[Instruction], name: str) -> Point:
 
 
 def read_point(model: z3.ModelRef, axes: Coordinates) -> Point:
-    x, y = (model.eval(axis, model_completion=True).as_fraction() for axis in axes)
+    x, y = (cast(z3.RatNumRef, model.eval(axis, model_completion=True)).as_fraction() for axis in axes)
     point = (x, y)
     return point
 
