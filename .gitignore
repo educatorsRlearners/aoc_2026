@@ -223,6 +223,5 @@ __marimo__/
 .streamlit/secrets.toml
 
 # Advent of Code: puzzle text, inputs and examples must never be committed
-day*/puzzle.md
 day*/input.txt
 day*/example.txt
