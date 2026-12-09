@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
-from typing import Callable, cast
+from typing import cast
 
 import z3
 
@@ -19,7 +19,6 @@ BETWEEN = re.compile(r"(?P<name>[A-Z]+) is between (?P<first>[A-Z]+) and (?P<sec
 
 Point = tuple[Fraction, Fraction]
 Coordinates = tuple[z3.ArithRef, z3.ArithRef]
-CoordinatesOf = Callable[[str], Coordinates]
 # z3's stubs type `a == b` as `BoolRef | bool`, so equations are annotated the same way.
 Equation = z3.BoolRef | bool
 
@@ -35,7 +34,7 @@ class Absolute:
     x: int
     y: int
 
-    def equations(self, coordinates_of: CoordinatesOf) -> list[Equation]:
+    def equations(self) -> list[Equation]:
         x, y = coordinates_of(self.name)
         equations = [x == self.x, y == self.y]
         return equations
@@ -50,7 +49,7 @@ class Offset:
     dy: int
     origin: str
 
-    def equations(self, coordinates_of: CoordinatesOf) -> list[Equation]:
+    def equations(self) -> list[Equation]:
         x, y = coordinates_of(self.name)
         origin_x, origin_y = coordinates_of(self.origin)
         equations = [x == origin_x + self.dx, y == origin_y + self.dy]
@@ -65,7 +64,7 @@ class Midpoint:
     first: str
     second: str
 
-    def equations(self, coordinates_of: CoordinatesOf) -> list[Equation]:
+    def equations(self) -> list[Equation]:
         x, y = coordinates_of(self.name)
         first_x, first_y = coordinates_of(self.first)
         second_x, second_y = coordinates_of(self.second)
@@ -89,6 +88,12 @@ def parse_instructions(text: str) -> list[Instruction]:
     return instructions
 
 
+def coordinates_of(location: str) -> Coordinates:
+    """z3 returns the same variable for the same name, so each location shares one pair."""
+    coordinates = (z3.Real(f"{location}.x"), z3.Real(f"{location}.y"))
+    return coordinates
+
+
 def locate(instructions: list[Instruction], name: str) -> Point:
     """Find `name` from all the instructions at once.
 
@@ -96,16 +101,9 @@ def locate(instructions: list[Instruction], name: str) -> Point:
     its origin, and a midpoint plus one end places the other end. So the instructions are
     solved together as a linear system instead of followed from `name` outwards.
     """
-    variables: dict[str, Coordinates] = {}
-
-    def coordinates_of(location: str) -> Coordinates:
-        if location not in variables:
-            variables[location] = (z3.Real(f"{location}.x"), z3.Real(f"{location}.y"))
-        return variables[location]
-
     solver = z3.Solver()
     for instruction in instructions:
-        solver.add(instruction.equations(coordinates_of))
+        solver.add(instruction.equations())
     if solver.check() != z3.sat:
         raise ValueError("The instructions contradict each other")
 
